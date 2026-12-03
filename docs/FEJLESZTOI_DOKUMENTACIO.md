@@ -159,6 +159,20 @@ elhagyná az új mezőt – a szervert is frissíteni kell.
 - **Ékezetek a cégnyilvántartásból** (`TextUtil.AccentsFrom`): a lapon olvasott név ékezetei a regisztrált név szerint
   („HÓSZIG” → „HŐSZIG”), csak hozzáad / javít, nem töröl.
 - **Kisbetűs számlaszám** −10 pont (gyakran OCR-zaj: „301234567u”).
+- **12. sablonverzió** (migrációval, a szerver indításkor a központi sablonokra is alkalmazza): a cégnév-szabály
+  (`CompanyV4`, mind a 16 helyen) elfogadja a közjegyzői, ügyvédi és végrehajtói irodát; az általános kibocsátó-címkék
+  között „Kiállító adatai”, „Számla kiállítója” (`IssuerLabelMigrations`, minden sablonra, amely az általános címkéket
+  használja); a FUGEA-tömb száma a sorozattal együtt (`FUGEA${digits}`); új beépített sablon: SIAD Hungary
+  („RI / 12345678” → „RI/12345678”). A cégnévben nincs „/”, a név előtti szám- és dátumsor ugyanabban a sorban
+  kimarad („1234567890 / 2026.01.15 Minta KFT” → „Minta KFT”, a fejléc melletti doboz). Az általános számlaszám-szabály
+  (6 helyen) a szóközzel előtte álló sorozatkódot is hozzáveszi („AB1 012345/2026”).
+- **Címke alatti érték** (`FieldReader.WordsNextToLabel`, `Below`): a címke alatti első sorban a címkével átfedő szó
+  a kezdőpont (táblázat-fejlécnél a szomszéd oszlop értéke nem kerül bele), balra legfeljebb 0,03 rés.
+- **OCR-eltérésű számlaszámok** (`InvoiceProcessor.IsOcrVariantOfNumber`): azonos sablon, azonos kibocsátó, ugyanazok a
+  számjegyek (legalább 4), a Levenshtein-távolság ≤ 2 → az oldalak összevonva, `InvoiceDocument.NumberVariants`
+  mindkét olvasattal; hiba, amíg a számlaszámot nem szerkesztik (a javaslat választása a jelenlegi értékkel is
+  szerkesztésnek számít). Az `UpdateDuplicates` a meg nem erősített nem-számlákat (pl. „Nem adóügyi bizonylat”
+  összesítő) kihagyja, így a valódi számla nem lesz duplikátum.
 - **Számlaszám a többi oldalról** (`InvoiceNumberOf`): ha egy későbbi oldal a teljes számot mutatja, amelynek az első
   oldalé csak egy része („45678” ⊂ „412345678”), a teljes nyer.
 

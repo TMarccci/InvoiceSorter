@@ -60,7 +60,8 @@ A *Feldolgozás indítása* után a program:
 - új számlát kezd, ha egy oldalt felismer egy **sablon**, ha szerepel rajta a vevő cég, vagy ha számlacím áll rajta
   („Számla”, „Egyszerűsített számla”, „Készpénzfizetési számla” …);
 - a többi oldalt (reklámos hátoldal, folytatólap, ÁSZF) az előző számlához csatolja; az egymás utáni azonos
-  számlaszámú számlákat összevonja;
+  számlaszámú számlákat összevonja – akkor is, ha a két oldalon a szám csak egy-két OCR-tévesztésben tér el
+  („E-ABWD-2026-1234” / „E-ABGD-2026-1234”); ilyenkor hibát jelez, hogy válaszd ki a helyes számot;
 - kiolvassa a kibocsátót és a számlaszámot, megkeresi a vevő adószámát;
 - a hiányos számlákat **újraolvassa** (beállítástól függően először Surya OCR-rel, majd kétszeres nagyításban, a másik
   OCR-nyelvvel, sötétebben/világosabban, nagyobb kontraszttal, fekete-fehéren).
@@ -93,6 +94,7 @@ Lehetséges hibák:
 |---|---|
 | *Kibocsátó nem található* / *Számlaszám nem található* | írd be, vagy kattints egy javaslatra a mező alatt |
 | *A vevő adószáma nem található / hibás* | nézd meg az oldalt; ha rendben van: **Adószám elfogadva** |
+| *A számlaszám az oldalakon eltérően olvasható: … / …* | nézd meg a lapot, és írd be vagy válaszd ki a helyes számot (a javaslatra kattintás akkor is elfogadja, ha már az van beírva) |
 | *Duplikátum* | ugyanaz a lap kétszer: **Kizárás** (vagy a felesleges oldal: **Oldal törlése**); ha tényleg két számla: **Duplikátum megtartása** |
 | *Nem számla? Az oldal címe: „Szállítólevél”* | **Összevonás az előzővel** / **Összevonás…**, **Kizárás**, vagy **Ez számla** |
 | *Alacsony megbízhatóság* | ellenőrizd a kibocsátót és a számlaszámot (csak ha a Beállításokban hibának számít) |
@@ -214,9 +216,11 @@ a kibocsátót olvasd az oldalról – így egy sablon minden cégre jó, amely 
 
 Beépített sablonok: Számlázz.hu, Billingo, NAV Online Számlázó, pénztárgépes nyugták, NaturaSoft, Okos-Ügyvitel,
 FR-SOFT, Vectory, JUTA-soft, MVM LIBRA, SAP Business One, Microsoft Dynamics 365 Business Central, Diamond Stúdió,
-InfoCentrum, HUGIR, RLB-60, webshop-számlák, előnyomott számlatömb, valamint néhány nagy szolgáltató saját rendszere
-(METRO, Magyar Telekom, MOL üzemanyagkártya, FleetCor, ZNET, ViDaNet, Roto Elzett, HŐSZIG, Alza.hu). Amit egyik sem ismer fel, azt az **Általános
-(nincs sablon)** szabályai olvassák. A *Beépített sablonok visszaállítása…* a hiányzókat pótolja.
+InfoCentrum, HUGIR, RLB-60, webshop-számlák, előnyomott számlatömb (a szám a sorozattal együtt: `FUGEA1234567`),
+valamint néhány nagy szolgáltató saját rendszere (METRO, Magyar Telekom, MOL üzemanyagkártya, FleetCor, ZNET, ViDaNet,
+Roto Elzett, HŐSZIG, Alza.hu, SIAD Hungary). Amit egyik sem ismer fel, azt az **Általános (nincs sablon)** szabályai
+olvassák. Ezek a kibocsátót a „Szállító”, „Eladó”, „Kibocsátó”, „A kiállító adatai” … címke mellől vagy alól veszik, ha
+cégformával végződik (Kft., Zrt., Bt. …), vagy közjegyzői, ügyvédi, végrehajtói iroda („Dr. … Közjegyzői Irodája”). A *Beépített sablonok visszaállítása…* a hiányzókat pótolja.
 
 ### Szűrők (haladó)
 

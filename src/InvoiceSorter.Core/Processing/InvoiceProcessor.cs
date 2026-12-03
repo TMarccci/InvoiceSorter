@@ -272,6 +272,18 @@ public static class InvoiceProcessor
                     docs.RemoveAt(i);
                     ReadDocument(a, settings);
                 }
+                // The same number read with an OCR mistake on one page ("E-ABWD-2026-1234" / "E-ABGD-2026-1234"):
+                // one invoice, but which reading is right is for the user to decide.
+                else if (a.Style != null && a.Style == b.Style && SameCompany(a.Issuer, b.Issuer) &&
+                         IsOcrVariantOfNumber(a.InvoiceNumber, b.InvoiceNumber))
+                {
+                    AppLog.Info($"{b.PageRange}. oldal(ak) összevonva a(z) {a.PageRange}. oldali számlával (a számlaszám OCR-eltéréssel: {a.InvoiceNumber} / {b.InvoiceNumber})");
+                    var variants = $"{a.InvoiceNumber} / {b.InvoiceNumber}";
+                    foreach (var p in b.Pages) a.Pages.Add(p);
+                    docs.RemoveAt(i);
+                    ReadDocument(a, settings);
+                    a.NumberVariants = variants;
+                }
             }
         }
 
@@ -325,6 +337,18 @@ public static class InvoiceProcessor
             if (k >= 1 && n >= 1) return (k, n, m.Groups[2].Success);
         }
         return null;
+    }
+
+    /// <summary>
+    /// Two readings of one invoice number that differ only by OCR mistakes in letters: the same digits (at least 4), at
+    /// most two characters differ ("E-ABWD-2026-1234" / "E-ABGD-2026-1234").
+    /// </summary>
+    public static bool IsOcrVariantOfNumber(string a, string b)
+    {
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b) || string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return false;
+        var digits = new string(a.Where(char.IsDigit).ToArray());
+        return digits.Length >= 4 && digits == new string(b.Where(char.IsDigit).ToArray()) &&
+               TextUtil.Levenshtein(a.ToUpperInvariant(), b.ToUpperInvariant()) <= 2;
     }
 
     /// <summary>Computes the trust score of every invoice (after reading and duplicate detection).</summary>
@@ -863,8 +887,10 @@ public static class InvoiceProcessor
         foreach (var d in job.Documents)
         {
             int? dup = null;
-            // An excluded copy (e.g. the same paper scanned twice) does not make the other one a duplicate.
-            if (!d.Excluded && !string.IsNullOrWhiteSpace(d.Issuer) && !string.IsNullOrWhiteSpace(d.InvoiceNumber))
+            // An excluded copy (e.g. the same paper scanned twice) does not make the other one a duplicate, nor does a
+            // page that is no invoice (a "Számlaösszesítő" listing the number of the invoice next to it).
+            if (!d.Excluded && !(d.IsNonInvoice && !d.IsInvoiceConfirmed) &&
+                !string.IsNullOrWhiteSpace(d.Issuer) && !string.IsNullOrWhiteSpace(d.InvoiceNumber))
             {
                 var key = TextUtil.Compact(d.Issuer) + "|" + TextUtil.Compact(d.InvoiceNumber);
                 if (seen.TryGetValue(key, out var first)) dup = first;

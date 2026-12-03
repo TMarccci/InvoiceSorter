@@ -302,4 +302,136 @@ public class AccuracyTests
     [InlineData(150, "Pénztárgép szerviz díja", false)]                                         // the word alone is no notice
     public void APalePageIsBlankOnlyIfTheOcrAgrees(int words, string text, bool blank) =>
         Assert.Equal(blank, PageAnalyzer.IsBlankPalePage(words, text));
+
+    [Fact]
+    public void InvoicePadNumbersKeepTheirSeries()
+    {
+        // "Sorszám: FUGEA 1234567" on a handwritten invoice pad: the series is part of the number.
+        var pad = Page(0, ("Sorszám:", 0.257, 0.216), ("FUGEA", 0.319, 0.214), ("1234567", 0.39, 0.214),
+            ("Készpénzfizetési", 0.03, 0.33), ("számla", 0.2, 0.33));
+        var style = FieldReader.FindStyle(pad, Styles, Settings());
+        Assert.Equal("fugea", style?.Id);
+        Assert.Equal("FUGEA1234567", InvoiceProcessor.ReadFieldWithFallback(style!.InvoiceNumber, pad, Settings()).Value);
+    }
+
+    [Fact]
+    public void ANotaryOfficeIsAnIssuer()
+    {
+        // A notary's accounting document: "A kiállító adatai", and an office instead of a company form.
+        var page = Page(0, ("A", 0.094, 0.140), ("kiállító", 0.11, 0.140), ("adatai", 0.18, 0.140),
+            ("Vevő", 0.526, 0.139), ("adatai", 0.57, 0.139),
+            ("Dr.", 0.094, 0.157), ("Minta", 0.12, 0.157), ("Anna", 0.18, 0.157), ("Közjegyzői", 0.24, 0.157), ("Irodája", 0.31, 0.157),
+            ("Példa", 0.525, 0.158), ("Kávéház", 0.58, 0.158), ("Kft.", 0.64, 0.158),
+            ("Kiállítva", 0.466, 0.254), ("2026/11/18", 0.456, 0.271));
+        Assert.Equal("Dr. Minta Anna Közjegyzői Irodája", InvoiceProcessor.ReadFieldWithFallback(Generic.Issuer, page, Settings()).Value);
+    }
+
+    [Fact]
+    public void SiadNumbersHaveASpacedSlash()
+    {
+        var page = Page(0, ("NUMBER/Sorszám", 0.411, 0.281), ("DATE", 0.532, 0.281),
+            ("RI", 0.412, 0.301), ("/", 0.43, 0.301), ("12345678", 0.445, 0.301), ("2026.01.15", 0.532, 0.301),
+            ("SIAD", 0.064, 0.93), ("Hungary", 0.1, 0.93), ("Kft.", 0.15, 0.93));
+        var style = FieldReader.FindStyle(page, Styles, Settings());
+        Assert.Equal("siad", style?.Id);
+        Assert.Equal("RI/12345678", InvoiceProcessor.ReadFieldWithFallback(style!.InvoiceNumber, page, Settings()).Value);
+    }
+
+    [Fact]
+    public void OlderInstallationsGetTheVersion12Rules()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"styles-{Guid.NewGuid():N}.json");
+        try
+        {
+            var builtIn = JsonStore.LoadDefaultStyles();
+            var styles = JsonStore.LoadDefaultStyles();
+            // The rules as they were in version 11.
+            const string offices = @"|(?:K[öo]zjegyz[őöo]i|[ÜU]gyv[ée]di|V[ée]grehajt[óo]i)\s+Irod[áaå](?:j[áaå])?";
+            const string series = @"(?:(?-i:[A-Z]{1,3}[0-9])\s(?=\d))?";
+            foreach (var s in styles)
+            {
+                for (var issuer = s.Issuer; issuer != null; issuer = issuer.Fallback)
+                    issuer.Regex = issuer.Regex.Replace(offices, "").Replace("[^\\n:,/]{1,60}?", "[^\\n:,]{1,60}?").Replace(@"(?:[\d./ \t-]{6,40}[ \t])?", "");
+                for (var number = s.InvoiceNumber; number != null; number = number.Fallback)
+                    number.Regex = number.Regex.Replace(series, "");
+            }
+            styles.Single(s => s.Id == "fugea").InvoiceNumber.Format = "${digits}";
+            var generic = styles.Single(s => s.IsFallback).Issuer;
+            generic.LabelText = generic.LabelText.Replace(" | Kiállító adatai | Számla kiállítója", "");
+            styles.RemoveAll(s => s.Id == "siad");
+            var settings = AppSettings.CreateDefault();
+            settings.BuiltInStylesVersion = 11;
+
+            Assert.True(JsonStore.UpgradeBuiltInStyles(styles, settings, path));
+            foreach (var b in builtIn)
+            {
+                Assert.Equal(b.Issuer.Regex, styles.Single(s => s.Id == b.Id).Issuer.Regex);
+                Assert.Equal(b.InvoiceNumber.Regex, styles.Single(s => s.Id == b.Id).InvoiceNumber.Regex);
+            }
+            Assert.Equal("FUGEA${digits}", styles.Single(s => s.Id == "fugea").InvoiceNumber.Format);
+            Assert.Equal(builtIn.Single(s => s.IsFallback).Issuer.LabelText, generic.LabelText);
+            Assert.Contains(styles, s => s.Id == "siad");
+        }
+        finally
+        {
+            foreach (var f in Directory.GetFiles(Path.GetTempPath(), Path.GetFileNameWithoutExtension(path) + "*")) File.Delete(f);
+        }
+    }
+
+    [Fact]
+    public void TheValueRightUnderTheLabelIsTaken()
+    {
+        // A row of headings: the order number of the next column sits a little higher than the invoice number.
+        var page = Page(0, ("Megrend.", 0.692, 0.232), ("szám", 0.756, 0.232), ("Számlaszám", 0.832, 0.235),
+            ("26ABCD/12345", 0.694, 0.247), ("26WXYZ/67890", 0.826, 0.249));
+        Assert.Equal("26WXYZ/67890", InvoiceProcessor.ReadFieldWithFallback(Generic.InvoiceNumber, page, Settings()).Value);
+    }
+
+    [Fact]
+    public void ASeriesCodeBelongsToTheNumber()
+    {
+        var page = Page(0, ("Bizonylat", 0.815, 0.276), ("száma", 0.887, 0.276), ("SZ3", 0.812, 0.29), ("012345/2026", 0.845, 0.29));
+        Assert.Equal("SZ3 012345/2026", InvoiceProcessor.ReadFieldWithFallback(Generic.InvoiceNumber, page, Settings()).Value);
+        // A word without a digit is no series code.
+        page = Page(0, ("Számlaszám", 0.5, 0.276), ("No", 0.5, 0.29), ("012345/2026", 0.53, 0.29));
+        Assert.Equal("012345/2026", InvoiceProcessor.ReadFieldWithFallback(Generic.InvoiceNumber, page, Settings()).Value);
+    }
+
+    [Fact]
+    public void ANumberAndADateNextToTheHeaderAreNoName()
+    {
+        // The number and date of a box on the left share the line of the company header on the right.
+        var page = Page(0, ("Sorszám", 0.149, 0.067), ("0901234567", 0.149, 0.08), ("/", 0.25, 0.08), ("2026.01.15", 0.27, 0.08),
+            ("Minta", 0.6, 0.081), ("KFT,", 0.65, 0.081), ("Fő", 0.69, 0.081), ("utca", 0.72, 0.081), ("1.", 0.76, 0.081));
+        Assert.Equal("Minta KFT", InvoiceProcessor.ReadFieldWithFallback(Generic.Issuer, page, Settings()).Value);
+        // A name with its company form is still read.
+        page = Page(0, ("Minta", 0.6, 0.081), ("KFT,", 0.65, 0.081), ("Fő", 0.69, 0.081), ("utca", 0.72, 0.081));
+        Assert.Equal("Minta KFT", InvoiceProcessor.ReadFieldWithFallback(Generic.Issuer, page, Settings()).Value);
+    }
+
+    [Theory]
+    [InlineData("E-ABWD-2026-1234", "E-ABGD-2026-1234", true)]    // G read as W
+    [InlineData("E-ABGD-2026-1234", "E-ABGD-2026-1235", false)]  // another invoice
+    [InlineData("E-ABGD-2026-1234", "E-ABGD-2026-1234", false)]  // the same reading
+    [InlineData("SZ-12", "SX-12", false)]                           // too few digits to tell
+    public void NumbersThatDifferOnlyByOcrMistakes(string a, string b, bool variant) =>
+        Assert.Equal(variant, InvoiceProcessor.IsOcrVariantOfNumber(a, b));
+
+    [Fact]
+    public void PagesOfOneInvoiceReadWithDifferentNumbersAreJoinedAndQuestioned()
+    {
+        var szamlazz = Styles.Single(s => s.Id == "szamlazzhu-standard");
+        PageInfo P(int i, string number) => Page(i, ("Delta", 0.3, 0.05), ("Kft.", 0.36, 0.05), ("Adószám:", 0.3, 0.07), ("99991056-2-44", 0.38, 0.07),
+            ("Sorszám:", 0.717, 0.185), (number, 0.794, 0.185), ("Vevő", 0.06, 0.25), ("99991025-2-43", 0.15, 0.27),
+            ("Készült", 0.06, 0.95), ("a", 0.11, 0.95), ("www.szamlazz.hu", 0.13, 0.95), ("rendszerében", 0.25, 0.95));
+        var job = new InvoiceJob { SourcePath = "x.pdf", WorkDir = Path.GetTempPath() };
+        job.Pages.Add(P(0, "E-DBWD-2026-1234"));
+        job.Pages.Add(P(1, "E-DBGD-2026-1234"));
+        InvoiceProcessor.BuildDocuments(job, Styles, Settings());
+        var doc = Assert.Single(job.Documents);
+        Assert.Equal(2, doc.Pages.Count);
+        Assert.Contains(doc.Errors, e => e.Contains("eltérően olvasható") && e.Contains("E-DBGD-2026-1234"));
+        doc.MarkEdited("invoice number");
+        Assert.DoesNotContain(doc.Errors, e => e.Contains("eltérően olvasható"));
+    }
 }

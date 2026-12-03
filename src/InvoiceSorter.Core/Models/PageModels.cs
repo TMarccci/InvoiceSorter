@@ -325,6 +325,12 @@ public sealed class InvoiceDocument : ObservableObject
         set { if (SetProperty(ref _isInvoiceConfirmed, value)) Refresh(); }
     }
 
+    /// <summary>
+    /// The pages of this invoice show its number differently ("E-ABWD-2026-1234 / E-ABGD-2026-1234", OCR mistakes): an
+    /// error until the user types or picks the number.
+    /// </summary>
+    public string? NumberVariants { get; set; }
+
     /// <summary>When set, a trust score below this value is an error too (setting "Low trust is an error").</summary>
     public int? LowTrustLimit { get; set; }
 
@@ -349,6 +355,8 @@ public sealed class InvoiceDocument : ObservableObject
             var noStyle = Style == null ? " (nincs illeszkedő sablon)" : Style.IsFallback ? " (nincs sablon – általános szabályok)" : "";
             if (string.IsNullOrWhiteSpace(Issuer)) errors.Add("Kibocsátó nem található" + noStyle);
             if (string.IsNullOrWhiteSpace(InvoiceNumber)) errors.Add("Számlaszám nem található" + noStyle);
+            else if (NumberVariants != null && !HasEdit("invoice number"))
+                errors.Add($"A számlaszám az oldalakon eltérően olvasható: {NumberVariants} – nézd meg a lapot, és írd be vagy válaszd ki a helyeset");
             if (!VatApproved)
             {
                 switch (Vat.Status)

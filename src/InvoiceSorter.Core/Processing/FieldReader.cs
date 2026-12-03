@@ -445,13 +445,17 @@ public static class FieldReader
             double firstY = below.Min(w => w.CenterY);
             var line = all.Where(w => Math.Abs(w.CenterY - firstY) < lineH * 0.6).OrderBy(w => w.X).ToList();
             var seed = below.Where(w => Math.Abs(w.CenterY - firstY) < lineH * 0.6).ToList();
+            // In a row of table cells the one right under the label is the value: the value of the next column may sit
+            // a little higher ("Megrend. szám | Számlaszám" – the order number is not the invoice number).
+            var under = seed.Where(w => w.X < lb.X + lb.W && w.X + w.W > lb.X).ToList();
+            if (under.Count > 0) seed = under;
             if (IsNextKeyValueRow(line, lb)) return new List<OcrWordBox>();
 
             // ...extended left and right along that line while the words are close together
-            // (the value may start left of the label, e.g. a centered column heading).
+            // (the value may start left of the label, e.g. a centered column heading – but not into the next column).
             int lo = line.IndexOf(seed.MinBy(w => w.X)!), hi = line.IndexOf(seed.MaxBy(w => w.X)!);
-            const double maxGap = 0.04;
-            while (lo > 0 && line[lo].X - (line[lo - 1].X + line[lo - 1].W) < maxGap) lo--;
+            const double maxGap = 0.04, maxGapLeft = 0.03;
+            while (lo > 0 && line[lo].X - (line[lo - 1].X + line[lo - 1].W) < maxGapLeft) lo--;
             while (hi < line.Count - 1 && line[hi + 1].X - (line[hi].X + line[hi].W) < maxGap) hi++;
             return line.GetRange(lo, hi - lo + 1);
         }

@@ -527,6 +527,15 @@ public sealed class MainViewModel : ObservableObject
     public void ApplyNumberSuggestion(string value)
     {
         if (SelectedDocument == null) return;
+        if (SelectedDocument.InvoiceNumber == value)
+        {
+            // The value is already there: picking it confirms it (e.g. one of the differently read numbers).
+            SelectedDocument.MarkEdited("invoice number");
+            SelectedDocument.Refresh();
+            ScheduleRecheck(SelectedDocument);
+            AfterDocumentEdit();
+            return;
+        }
         SelectedDocument.InvoiceNumber = value;   // raises the normal "edited by hand" handling
         UpdateSuggestions();
     }

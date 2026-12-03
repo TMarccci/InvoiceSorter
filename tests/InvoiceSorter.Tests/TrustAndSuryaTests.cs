@@ -115,8 +115,9 @@ public class TrustAndSuryaTests
             Issuer = new FieldDefinition { Mode = FieldMode.Region, Regex = @"^(?<value>.{2,}?\b(?:K\s?[fti1l]\s?[ti1l]|Z\s?[rt]\s?t|N\s?y\s?r\s?t|B\s?t|K\s?k\s?t)\b\.?)" },
             InvoiceNumber = new FieldDefinition { Mode = FieldMode.PageRegex, Regex = @"(?<prefix>FUGEA)\s*(?<digits>\d{7})" },
         };
-        Assert.Equal(1, InvoiceSorter.Core.Storage.JsonStore.MigrateRegexes(new[] { userStyle }));
+        Assert.Equal(2, InvoiceSorter.Core.Storage.JsonStore.MigrateRegexes(new[] { userStyle }));   // version 1 → 3 → 4
         Assert.Contains("digitally signed by", userStyle.Issuer.Regex);
+        Assert.Contains("jegyz", userStyle.Issuer.Regex);
         Assert.Equal(@"(?<prefix>FUGEA)\s*(?<digits>\d{7})", userStyle.InvoiceNumber.Regex);   // user's own regex untouched
     }
 

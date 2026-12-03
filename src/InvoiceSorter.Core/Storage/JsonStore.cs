@@ -38,12 +38,16 @@ public static class JsonStore
     }
 
     /// <summary>Version of the built-in styles shipped in DefaultStyles.json. Increase when they change.</summary>
-    public const int BuiltInStylesVersion = 11;
+    public const int BuiltInStylesVersion = 12;
 
     // Company-name filter of the built-in styles, in its successive versions (the last one is current).
     private const string CompanyV1 = @"^(?<value>.{2,}?\b(?:K\s?[fti1l]\s?[ti1l]|Z\s?[rt]\s?t|N\s?y\s?r\s?t|B\s?t|K\s?k\s?t)\b\.?)";
     private const string CompanyV2 = @"^(?:[^\n:]{0,25}?(?:n[ée]v|neve|c[ée]gn[ée]v)\s*:\s*)?(?:\S+\.(?:hu|com|eu|net)\s+)?[^\p{L}\p{Nd}\n\""„]{0,3}(?<value>(?-i:(?!(?:Az?|Ez|Egy) )[A-ZÁÉÍÓÖŐÚÜŰ0-9\""„])[^\n:,]{1,60}?\b(?:K\s?[fti1l]\s?[ti1l]|[ZI2]\s?[rt]\s?t|N\s?y\s?r\s?t|B\s?t|K\s?k\s?t)\b\.?)";
     private const string CompanyV3 = @"^(?:[^\n:]{0,25}?(?:n[ée]v|neve|c[ée]gn[ée]v)\s*:\s*)?(?:digitally signed by\s+)?(?:\S+\.(?:hu|com|eu|net)\s+)?[^\p{L}\p{Nd}\n\""„]{0,3}(?<value>(?-i:(?!(?:Az?|Ez|Egy) )[A-ZÁÉÍÓÖŐÚÜŰ0-9\""„])[^\n:,]{1,60}?\b(?:K\s?[fti1l]\s?[ti1l]|[ZI2]\s?[rt]\s?t|N\s?y\s?r\s?t|B\s?t|K\s?k\s?t)\b\.?)";
+    // Version 12: offices of notaries, lawyers and bailiffs have no company form ("Dr. Minta Anna Közjegyzői Irodája"),
+    // and a name has no "/": a number and a date before it on the same line ("1234567890 / 2026.01.15 Minta KFT", the
+    // box next to the header) are skipped.
+    private const string CompanyV4 = @"^(?:[^\n:]{0,25}?(?:n[ée]v|neve|c[ée]gn[ée]v)\s*:\s*)?(?:digitally signed by\s+)?(?:\S+\.(?:hu|com|eu|net)\s+)?(?:[\d./ \t-]{6,40}[ \t])?[^\p{L}\p{Nd}\n\""„]{0,3}(?<value>(?-i:(?!(?:Az?|Ez|Egy) )[A-ZÁÉÍÓÖŐÚÜŰ0-9\""„])[^\n:,/]{1,60}?\b(?:K\s?[fti1l]\s?[ti1l]|[ZI2]\s?[rt]\s?t|N\s?y\s?r\s?t|B\s?t|K\s?k\s?t|(?:K[öo]zjegyz[őöo]i|[ÜU]gyv[ée]di|V[ée]grehajt[óo]i)\s+Irod[áaå](?:j[áaå])?)\b\.?)";
 
     /// <summary>
     /// Improvements of built-in regular expressions. Applied to every field that still contains the old built-in text,
@@ -53,6 +57,7 @@ public static class JsonStore
     {
         (CompanyV1, CompanyV3, true),
         (CompanyV2, CompanyV3, true),
+        (CompanyV3, CompanyV4, true),
         (@"(?!(?:19|20)\d{2}(?![0-9A-Za-z/._-]))", @"(?!(?:19|20)\d{2}\.?(?![0-9A-Za-z/_-]))", false),   // "2026." is a bare year
         // Version 7: only real dates are rejected ("2026/41/1100/0538" is an invoice number, not 2026-41-11) …
         (@"(?!\d{4}[./-]\d{2}[./-]\d{2})", @"(?!\d{4}[./-](?:0[1-9]|1[0-2])[./-](?:0[1-9]|[12]\d|3[01])(?![0-9/]))", false),
@@ -66,6 +71,8 @@ public static class JsonStore
         (@"(?!\d{8}-\d{8})", @"(?!\d{6,8}-\d{7,8})", false),
         // … and no date fragments either ("2026,09.18" read with a comma → "09.18", a lone "09.18.").
         (@"(?![A-Z0-9/._-]*@)(?<value>", @"(?![A-Z0-9/._-]*@)(?<!(?:19|20)\d{2}[.,]\s?)(?!(?:0[1-9]|1[0-2])[.,](?:0[1-9]|[12]\d|3[01])\.?(?![0-9A-Za-z/_-]))(?<value>", false),
+        // Version 12: a short series code before the number belongs to it ("AB1 012345/2026").
+        (@"(?<value>(?=(?:[^\s\d]*\d){3})[A-Z0-9ÁÉÍÓÖŐÚÜŰ]", @"(?<value>(?:(?-i:[A-Z]{1,3}[0-9])\s(?=\d))?(?=(?:[^\s\d]*\d){3})[A-Z0-9ÁÉÍÓÖŐÚÜŰ]", false),
     };
 
     /// <summary>Changes of built-in label texts: (style id, old label text, new label text) of the invoice number field.</summary>
@@ -98,6 +105,18 @@ public static class JsonStore
         ("billingo", AnyWordV10, "", BillingoNumberV11, ""),
         ("okos-ugyvitel", AnyWordV10, "", AnyWordWithDigitV11, ""),
         ("webshop-ertekesites", AnyWordV10, "", AnyWordWithDigitV11, ""),
+        // Version 12: the printed series belongs to the number of the invoice pad ("FUGEA1234567", not "1234567").
+        ("fugea", FugeaNumberV1, "${digits}", FugeaNumberV1, "FUGEA${digits}"),
+    };
+
+    private const string FugeaNumberV1 = @"FUGEA\s*(?<digits>[0-9OoIl](?:\s?[0-9OoIl]){6})";
+
+    /// <summary>Changes of the built-in issuer label texts (generic rule and the styles that use it): (old, new).</summary>
+    private static readonly (string Old, string New)[] IssuerLabelMigrations =
+    {
+        // Version 12: "A kiállító adatai" (e.g. the accounting document of a notary).
+        ("Eladó | Szállító | Számlakibocsátó | Számla kibocsátója | Kibocsátó | Szolgáltató | Seller | Supplier",
+         "Eladó | Szállító | Számlakibocsátó | Számla kibocsátója | Kibocsátó | Kiállító adatai | Számla kiállítója | Szolgáltató | Seller | Supplier"),
     };
 
     private const string AnyWordV10 = @"^(\S{3,})";
@@ -174,6 +193,14 @@ public static class JsonStore
             {
                 s.InvoiceNumber.LabelText = m.New;
                 changed++;
+            }
+            for (var issuer = s.Issuer; issuer != null; issuer = issuer.Fallback)
+            {
+                foreach (var m in IssuerLabelMigrations.Where(m => issuer.LabelText == m.Old))
+                {
+                    issuer.LabelText = m.New;
+                    changed++;
+                }
             }
             foreach (var m in RuleMigrations.Where(m => m.StyleId == s.Id))
             {
